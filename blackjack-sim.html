@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blackjack Simulator</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #173d2b;
+    color: white;
+    margin: 20px;
+}
+
+h1, h2 {
+    text-align: center;
+}
+
+.table {
+    max-width: 1100px;
+    margin: auto;
+}
+
+.panel {
+    background: #20583c;
+    border: 2px solid #d5b66a;
+    border-radius: 12px;
+    padding: 15px;
+    margin: 12px 0;
+}
+
+.players {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.player {
+    background: #286b48;
+    border: 1px solid #9fc7a9;
+    border-radius: 8px;
+    padding: 12px;
+    min-height: 130px;
+}
+
+.cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin: 12px 0;
+}
+
+.card {
+    background: white;
+    color: black;
+    width: 45px;
+    height: 65px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: bold;
+    border: 1px solid #aaa;
+}
+
+.red {
+    color: #d00000;
+}
+
+.hidden {
+    background: #244c94;
+    color: white;
+}
+
+button {
+    padding: 12px 20px;
+    margin: 5px;
+    font-size: 15px;
+    cursor: pointer;
+    border-radius: 6px;
+    border: none;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.controls {
+    text-align: center;
+}
+
+.status {
+    font-size: 18px;
+    font-weight: bold;
+    text-align: center;
+    padding: 10px;
+}
+
+.stats {
+    display: flex;
+    justify-content: space-around;
+    flex-wrap: wrap;
+    gap: 15px;
+    font-size: 17px;
+}
+
+.hand {
+    border-top: 1px solid #9fc7a9;
+    padding-top: 8px;
+    margin-top: 8px;
+}
+
+.active {
+    outline: 3px solid gold;
+}
+
+.log {
+    height: 150px;
+    overflow-y: auto;
+    background: #102d20;
+    padding: 10px;
+    font-size: 13px;
+}
+select { padding: 6px; font-size: 15px; margin: 0 14px 0 4px; }
+.settings { text-align: center; margin-bottom: 12px; font-size: 16px; }
+#strategyModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    z-index: 100; align-items: center; justify-content: center; }
+#strategyModal.open { display: flex; }
+.modalBox { background: #20583c; border: 2px solid #d5b66a; border-radius: 12px; padding: 15px;
+    max-width: 95vw; max-height: 92vh; overflow: auto; }
+.modalBox h2 { margin: 0 0 4px; }
+.modalBox .note { text-align: center; font-size: 13px; margin-bottom: 8px; }
+.strat { border-collapse: collapse; margin: auto; }
+.strat th, .strat td { border: 1px solid #0d2a1d; text-align: center; width: 40px; height: 26px; font-size: 14px; }
+.strat th { background: #102d20; padding: 3px 6px; }
+.strat th.rowlabel { width: 60px; }
+.strat .section td { background: #102d20; font-weight: bold; text-align: left; padding: 3px 8px; }
+.a-H { background: #f4e27a; color: #000; }
+.a-S { background: #e06666; color: #000; }
+.a-D { background: #6fa8dc; color: #000; }
+.a-P { background: #8fd18f; color: #000; }
+.legend { text-align: center; margin-top: 10px; font-size: 13px; }
+.legend span { display: inline-block; padding: 2px 8px; margin: 2px; border-radius: 4px; }
+</style>
+</head>
+
+<body>
+
+<div class="table">
+
+<h1>Blackjack Simulator</h1>
+
+<div class="panel">
+    <div class="settings">
+        Decks:
+        <select id="deckSelect" onchange="changeDecks()">
+            <option>1</option><option>2</option><option>4</option><option>6</option><option>8</option>
+        </select>
+        Reshuffle after:
+        <select id="penSelect" onchange="changePen()">
+            <option value="0.5">50%</option><option value="0.65">65%</option>
+            <option value="0.75">75%</option><option value="0.85">85%</option>
+        </select>
+    </div>
+    <div class="settings" id="betSettings"></div>
+    <div class="stats">
+        <div>Running Count: <b id="count">0</b></div>
+        <div>True Count: <b id="trueCount">0.0</b></div>
+        <div>Cards Remaining: <b id="remaining">52</b></div>
+        <div>Cards Played: <b id="played">0</b></div>
+        <div>Decks Remaining: <b id="decksLeft">1.0</b></div>
+    </div>
+</div>
+
+<div class="panel">
+    <h2>Dealer</h2>
+    <div id="dealerCards" class="cards"></div>
+    <div id="dealerTotal"></div>
+</div>
+
+<h2>Players</h2>
+
+<div class="players" id="players"></div>
+
+<div class="panel">
+    <div class="status" id="status">
+        Press New Round to begin.
+    </div>
+
+    <div class="controls">
+        <button id="newRound" onclick="newRound()">
+            New Round
+        </button>
+
+        <button id="step" onclick="stepGame()" disabled>
+            Next Step
+        </button>
+
+        <button id="run" onclick="runHand()">
+            Run Hand
+        </button>
+
+        <button id="stop" onclick="stopRun()" disabled>
+            Stop
+        </button>
+
+        <button onclick="showStrategyCard()">
+            Strategy Card
+        </button>
+
+        <div style="margin-top:8px">
+            Pause between cards:
+            <input type="number" id="delay" value="1" min="0" step="0.1"
+                   style="width:70px; padding:6px; font-size:15px"> sec
+        </div>
+    </div>
+</div>
+
+<div class="panel">
+    <h2>Game Log</h2>
+    <div class="log" id="log"></div>
+</div>
+
+</div>
+
+<div id="strategyModal" onclick="if (event.target === this) hideStrategyCard()">
+    <div class="modalBox">
+        <h2>Basic Strategy Card</h2>
+        <div class="note" id="strategyNote"></div>
+        <div id="strategyTable"></div>
+        <div class="legend">
+            <span class="a-H">H = Hit</span>
+            <span class="a-S">S = Stand</span>
+            <span class="a-D">D = Double (if not allowed: hit, or stand on soft 18)</span>
+            <span class="a-P">P = Split</span>
+        </div>
+        <div class="controls"><button onclick="hideStrategyCard()">Close</button></div>
+    </div>
+</div>
+
+<script>
+
+// =====================================================
+// CONFIGURATION
+// =====================================================
+
+const NUM_PLAYERS = 4;
+let numDecks = 1;
+let penetration = 0.5;   // fraction of shoe dealt before reshuffle
+const MAX_HANDS = 4;     // max hands per player after splits
+
+const BLACKJACK_PAYOUT = 1.5;
+
+// =====================================================
+// GAME STATE
+// =====================================================
+
+let deck = [];
+
+let players = [];
+
+let dealer = {
+    cards: [],
+    hidden: false
+};
+
+let sessionNet = new Array(NUM_PLAYERS).fill(0);
+
+// Betting strategy per player: "fixed" or "aggressive"
+let strategies = new Array(NUM_PLAYERS).fill("fixed");
+let baseBets = new Array(NUM_PLAYERS).fill(1);     // bet used for the next round
+let winStreaks = new Array(NUM_PLAYERS).fill(0);   // consecutive round wins (aggressive)
+let runningCount = 0;
+let cardsPlayed = 0;
+
+let phase = "idle";
+
+let dealSequence = [];
+let dealIndex = 0;
+
+let activePlayer = 0;
+let activeHand = 0;
+
+let dealerDone = false;
+
+// =====================================================
+// DECK
+// =====================================================
+
+function createDeck() {
+
+    const suits = ["♠", "♥", "♦", "♣"];
+
+    const ranks = [
+        "A", "2", "3", "4", "5", "6", "7",
+        "8", "9", "10", "J", "Q", "K"
+    ];
+
+    let cards = [];
+
+    for (let d = 0; d < numDecks; d++)
+    for (let suit of suits) {
+
+        for (let rank of ranks) {
+
+            cards.push({
+                rank: rank,
+                suit: suit
+            });
+
+        }
+
+    }
+
+    return cards;
+}
+
+function shuffle(array) {
+
+    for (let i = array.length - 1; i > 0; i--) {
+
+        let j = Math.floor(Math.random() * (i + 1));
+
+        [array[i], array[j]] = [array[j], array[i]];
+
+    }
+
+}
+
+function reshuffle() {
+
+    deck = createDeck();
+
+    shuffle(deck);
+
+    runningCount = 0;
+    cardsPlayed = 0;
+
+    log("Shoe reshuffled (" + numDecks + " deck" + (numDecks > 1 ? "s" : "") + "). Hi-Lo count reset.");
+
+    updateStats();
+}
+
+// =====================================================
+// CARD VALUES
+// =====================================================
+
+function cardValue(card) {
+
+    if (card.rank === "A") return 11;
+
+    if (["K", "Q", "J"].includes(card.rank)) return 10;
+
+    return parseInt(card.rank);
+}
+
+function handValue(hand) {
+
+    let total = 0;
+    let aces = 0;
+
+    for (let card of hand.cards) {
+
+        total += cardValue(card);
+
+        if (card.rank === "A") aces++;
+
+    }
+
+    while (total > 21 && aces > 0) {
+
+        total -= 10;
+        aces--;
+
+    }
+
+    return total;
+}
+
+function isSoft(hand) {
+
+    let total = 0;
+    let aces = 0;
+
+    for (let card of hand.cards) {
+
+        total += cardValue(card);
+
+        if (card.rank === "A") aces++;
+
+    }
+
+    while (total > 21 && aces > 0) {
+        total -= 10;
+        aces--;
+    }
+
+    return aces > 0 && total <= 21;
+}
+
+function isBlackjack(hand) {
+
+    return hand.cards.length === 2 &&
+           handValue(hand) === 21;
+}
+
+function isBust(hand) {
+
+    return handValue(hand) > 21;
+}
+
+// =====================================================
+// HI-LO COUNT
+// =====================================================
+
+function updateCount(card) {
+
+    let value = card.rank;
+
+    if (["2", "3", "4", "5", "6"].includes(value)) {
+
+        runningCount++;
+
+    } else if (
+        ["10", "J", "Q", "K", "A"].includes(value)
+    ) {
+
+        runningCount--;
+
+    }
+
+}
+
+// =====================================================
+// DRAW CARD
+// =====================================================
+
+function drawCard(hidden = false) {
+
+    if (deck.length === 0) {
+        // Rare: shoe ran out mid-round. Start a fresh shoe (count is reset).
+        deck = createDeck();
+        shuffle(deck);
+        runningCount = 0;
+        cardsPlayed = 0;
+        log("Shoe exhausted mid-round: fresh shoe opened, count reset.");
+    }
+
+    let card = deck.pop();
+
+    cardsPlayed++;
+
+    if (!hidden) {
+
+        updateCount(card);
+
+    }
+
+    return {
+        ...card,
+        hidden: hidden
+    };
+
+}
+
+// =====================================================
+// INITIALIZATION
+// =====================================================
+
+function initializePlayers() {
+
+    players = [];
+
+    for (let i = 0; i < NUM_PLAYERS; i++) {
+
+        players.push({
+
+            name: "Player " + (i + 1),
+
+            hands: [{
+                cards: [],
+                finished: false,
+                doubled: false,
+                splitAces: false,
+                bet: baseBets[i]
+            }],
+
+            result: ""
+
+        });
+
+    }
+
+}
+
+// =====================================================
+// NEW ROUND
+// =====================================================
+
+function newRound() {
+
+    if (phase !== "idle" && phase !== "finished") {
+
+        return;
+
+    }
+
+    // Reshuffle only between rounds.
+    // Threshold is based on cards played.
+
+    if (
+        cardsPlayed >= penetration * 52 * numDecks ||
+        deck.length < 2 * NUM_PLAYERS + 4
+    ) {
+
+        reshuffle();
+
+    }
+
+    initializePlayers();
+
+    dealer = {
+        cards: [],
+        hidden: false
+    };
+
+    dealSequence = [];
+
+    dealIndex = 0;
+
+    activePlayer = 0;
+    activeHand = 0;
+
+    dealerDone = false;
+
+    // Initial deal order:
+    // One card to each player.
+    // Dealer up card.
+    // Second card to each player.
+    // Dealer hole card.
+
+    for (let i = 0; i < NUM_PLAYERS; i++) {
+
+        dealSequence.push({
+            type: "player",
+            player: i
+        });
+
+    }
+
+    dealSequence.push({
+        type: "dealer"
+    });
+
+    for (let i = 0; i < NUM_PLAYERS; i++) {
+
+        dealSequence.push({
+            type: "player",
+            player: i
+        });
+
+    }
+
+    dealSequence.push({
+        type: "dealer",
+        hidden: true
+    });
+
+    phase = "deal";
+
+    document.getElementById("newRound").disabled = true;
+
+    setLocked(true);
+
+    document.getElementById("step").disabled = false;
+
+    setStatus("Initial deal: press Next Step to deal the next card.");
+
+    render();
+
+}
+
+// =====================================================
+// DEAL ONE CARD
+// =====================================================
+
+function dealOneCard() {
+
+    if (dealIndex >= dealSequence.length) {
+
+        startPlayerPhase();
+
+        return;
+
+    }
+
+    let item = dealSequence[dealIndex++];
+
+    let card = drawCard(item.hidden || false);
+
+    if (item.type === "player") {
+
+        players[item.player].hands[0].cards.push(card);
+
+        log(players[item.player].name + " receives " +
+            card.rank + card.suit);
+
+    } else {
+
+        dealer.cards.push(card);
+
+        if (item.hidden) {
+
+            dealer.hidden = true;
+
+            log("Dealer receives hidden hole card.");
+
+        } else {
+
+            log("Dealer receives " +
+                card.rank + card.suit);
+
+        }
+
+    }
+
+    if (dealIndex >= dealSequence.length) {
+
+        startPlayerPhase();
+
+    }
+
+    updateStats();
+    render();
+
+}
+
+// =====================================================
+// START PLAYER PHASE
+// =====================================================
+
+function startPlayerPhase() {
+
+    phase = "players";
+
+    activePlayer = 0;
+    activeHand = 0;
+
+    if (cardValue(dealer.cards[0]) >= 10) {
+        log("Dealer peeks for blackjack.");
+        if (handValue({cards: dealer.cards}) === 21) {
+            dealer.cards[1].hidden = false;
+            dealer.hidden = false;
+            updateCount(dealer.cards[1]);
+            phase = "settlement";
+            log("Dealer has blackjack!");
+            setStatus("Dealer has blackjack. Press Next Step to settle.");
+            return;
+        }
+        log("No dealer blackjack.");
+    }
+
+    setStatus("Players are playing using basic strategy.");
+
+    advanceToPlayableHand();
+
+    render();
+
+}
+
+// =====================================================
+// HAND NAVIGATION
+// =====================================================
+
+function advanceToPlayableHand() {
+
+    while (activePlayer < NUM_PLAYERS) {
+
+        let player = players[activePlayer];
+
+        while (activeHand < player.hands.length) {
+
+            let hand = player.hands[activeHand];
+
+            if (!hand.finished) {
+
+                return;
+
+            }
+
+            activeHand++;
+
+        }
+
+        activePlayer++;
+        activeHand = 0;
+
+    }
+
+    phase = "dealer";
+
+    setStatus("Players finished. Dealer's turn.");
+
+}
+
+// =====================================================
+// BASIC STRATEGY
+// =====================================================
+
+function basicStrategy(hand, dealerUp, canSplit = true) {
+
+    const total = handValue(hand);
+
+    const up = cardValue(dealerUp);
+
+    const pair = hand.cards.length === 2 &&
+                 hand.cards[0].rank === hand.cards[1].rank;
+
+    const soft = isSoft(hand);
+
+    const canDouble = hand.cards.length === 2;
+
+    // -------------------------------------------------
+    // SPLITTING
+    // -------------------------------------------------
+
+    if (pair && canSplit) {
+
+        let rank = hand.cards[0].rank;
+
+        if (rank === "A" || rank === "8") return "split";
+
+        if (["10", "J", "Q", "K"].includes(rank)) {
+            return "stand";
+        }
+
+        if (rank === "9") {
+
+            if ([2,3,4,5,6,8,9].includes(up)) {
+                return "split";
+            }
+
+            return "stand";
+
+        }
+
+        if (rank === "7" && up <= 7) return "split";
+
+        if (rank === "6" && up <= 6) return "split";
+
+        if (rank === "4" && (up === 5 || up === 6)) {
+            return "split";
+        }
+
+        if (
+            rank === "2" || rank === "3"
+        ) {
+
+            if (up >= 2 && up <= 7) return "split";
+
+        }
+
+    }
+
+    // -------------------------------------------------
+    // SOFT HANDS
+    // -------------------------------------------------
+
+    if (soft) {
+
+        if (total >= 19) return "stand";
+
+        if (total === 18) {
+
+            if (canDouble && up >= 3 && up <= 6) {
+                return "double";
+            }
+
+            if (up <= 8) {
+                return "stand";   // also covers soft 18 when doubling is not allowed
+            }
+
+            return "hit";
+
+        }
+
+        if (
+            total === 17 &&
+            canDouble &&
+            up >= 3 &&
+            up <= 6
+        ) {
+
+            return "double";
+
+        }
+
+        if (
+            total >= 15 &&
+            total <= 16 &&
+            canDouble &&
+            up >= 4 &&
+            up <= 6
+        ) {
+
+            return "double";
+
+        }
+
+        if (
+            total >= 13 &&
+            total <= 14 &&
+            canDouble &&
+            up >= 5 &&
+            up <= 6
+        ) {
+
+            return "double";
+
+        }
+
+        return "hit";
+
+    }
+
+    // -------------------------------------------------
+    // HARD HANDS
+    // -------------------------------------------------
+
+    if (total >= 17) return "stand";
+
+    if (total >= 13 && total <= 16) {
+
+        return up <= 6 ? "stand" : "hit";
+
+    }
+
+    if (total === 12) {
+
+        return up >= 4 && up <= 6 ? "stand" : "hit";
+
+    }
+
+    if (total === 11 && canDouble) {
+
+        // 4+ decks, dealer stands on soft 17: hit 11 against an Ace.
+        if (up === 11 && numDecks >= 4) return "hit";
+
+        return "double";
+
+    }
+
+    if (
+        total === 10 &&
+        canDouble &&
+        up <= 9
+    ) {
+
+        return "double";
+
+    }
+
+    if (
+        total === 9 &&
+        canDouble &&
+        up >= 3 &&
+        up <= 6
+    ) {
+
+        return "double";
+
+    }
+
+    return "hit";
+
+}
+
+// =====================================================
+// SPLIT HAND
+// =====================================================
+
+function splitHand(player, handIndex) {
+
+    let original = player.hands[handIndex];
+
+    let card1 = original.cards[0];
+    let card2 = original.cards[1];
+
+    let splitAces = card1.rank === "A";
+
+    let hand1 = {
+        cards: [card1],
+        finished: false,
+        doubled: false,
+        splitAces: splitAces,
+        bet: original.bet
+    };
+
+    let hand2 = {
+        cards: [card2],
+        finished: false,
+        doubled: false,
+        splitAces: splitAces,
+        bet: original.bet
+    };
+
+    hand1.cards.push(drawCard());
+    hand2.cards.push(drawCard());
+
+    if (splitAces) {
+
+        hand1.finished = true;
+        hand2.finished = true;
+
+    }
+
+    player.hands.splice(
+        handIndex,
+        1,
+        hand1,
+        hand2
+    );
+
+    log(player.name + " splits.");
+
+}
+
+// =====================================================
+// PLAYER ACTION
+// =====================================================
+
+function playPlayerAction() {
+
+    advanceToPlayableHand();
+
+    if (phase !== "players") return;
+
+    let player = players[activePlayer];
+
+    let hand = player.hands[activeHand];
+
+    if (isBlackjack(hand)) {
+
+        hand.finished = true;
+
+        log(player.name + (player.hands.length === 1 ? " has blackjack." : " has 21."));
+
+        activeHand++;
+
+        advanceToPlayableHand();
+
+        return;
+
+    }
+
+    let action = basicStrategy(
+        hand,
+        dealer.cards[0],
+        player.hands.length < MAX_HANDS
+    );
+
+    let total = handValue(hand);
+
+    log(
+        player.name +
+        " (Hand " + (activeHand + 1) + ")" +
+        ": " + total +
+        " - " + action.toUpperCase()
+    );
+
+    switch (action) {
+
+        case "hit":
+
+            hand.cards.push(drawCard());
+
+            if (
+                isBust(hand) ||
+                handValue(hand) === 21
+            ) {
+
+                hand.finished = true;
+
+            }
+
+            break;
+
+        case "stand":
+
+            hand.finished = true;
+
+            break;
+
+        case "double":
+
+            hand.bet *= 2;
+
+            hand.doubled = true;
+
+            hand.cards.push(drawCard());
+
+            hand.finished = true;
+
+            break;
+
+        case "split":
+
+            splitHand(player, activeHand);
+
+            break;
+
+    }
+
+    if (hand.finished && action !== "split") {
+
+        activeHand++;
+
+    }
+
+    advanceToPlayableHand();
+
+    updateStats();
+    render();
+
+}
+
+// =====================================================
+// DEALER PLAY
+// =====================================================
+
+function dealerStep() {
+
+    if (dealer.hidden) {
+
+        dealer.cards[1].hidden = false;
+
+        dealer.hidden = false;
+
+        updateCount(dealer.cards[1]);
+
+        log("Dealer reveals hole card.");
+
+        return;
+
+    }
+
+    let total = handValue({
+        cards: dealer.cards
+    });
+
+    if (total < 17) {
+
+        let card = drawCard();
+
+        dealer.cards.push(card);
+
+        log(
+            "Dealer hits: " +
+            card.rank + card.suit
+        );
+
+    } else {
+
+        dealerDone = true;
+
+        phase = "settlement";
+
+        log("Dealer stands on " + total + ".");
+
+    }
+
+}
+
+// =====================================================
+// SETTLEMENT
+// =====================================================
+
+function settleRound() {
+
+    const dealerTotal = handValue({ cards: dealer.cards });
+    const dealerBust = dealerTotal > 21;
+    const dealerBJ = dealer.cards.length === 2 && dealerTotal === 21;
+    const fmt = n => (n > 0 ? "+" : "") + n;
+
+    players.forEach((player, i) => {
+
+        let results = [];
+        let net = 0;
+
+        for (let hand of player.hands) {
+
+            const total = handValue(hand);
+
+            // A 21 on a split hand is not a natural blackjack.
+            const natural = player.hands.length === 1 && isBlackjack(hand);
+
+            let result;
+
+            if (isBust(hand)) result = "LOSE";
+            else if (natural) result = dealerBJ ? "PUSH" : "BLACKJACK";
+            else if (dealerBJ) result = "LOSE";
+            else if (dealerBust || total > dealerTotal) result = "WIN";
+            else if (total === dealerTotal) result = "PUSH";
+            else result = "LOSE";
+
+            if (result === "WIN") net += hand.bet;
+            else if (result === "LOSE") net -= hand.bet;
+            else if (result === "BLACKJACK") net += hand.bet * BLACKJACK_PAYOUT;
+
+            results.push(result);
+        }
+
+        sessionNet[i] += net;
+
+        player.result = results.join(" / ") +
+            " (" + fmt(net) + " units, session " + fmt(sessionNet[i]) + ")";
+
+        log(player.name + ": " + player.result);
+
+        updateBetting(i, net);
+    });
+
+    phase = "finished";
+
+    setStatus(
+        "Round complete. Press New Round to continue."
+    );
+
+    document.getElementById("newRound").disabled = false;
+
+    setLocked(false);
+
+    document.getElementById("step").disabled = true;
+
+    render();
+
+}
+
+// =====================================================
+// BETTING STRATEGIES
+// =====================================================
+
+// Fixed:      always 1 unit.
+// Aggressive: +1 unit after every 2 consecutive winning rounds,
+//             -1 unit (minimum 1) after a losing round. A push changes nothing.
+// A round's outcome is the player's net result across all hands.
+
+function updateBetting(i, net) {
+
+    if (strategies[i] !== "aggressive") {
+
+        baseBets[i] = 1;
+        winStreaks[i] = 0;
+        return;
+
+    }
+
+    if (net > 0) {
+
+        winStreaks[i]++;
+
+        if (winStreaks[i] >= 2) {
+
+            baseBets[i]++;
+            winStreaks[i] = 0;
+
+        }
+
+    } else if (net < 0) {
+
+        baseBets[i] = Math.max(1, baseBets[i] - 1);
+        winStreaks[i] = 0;
+
+    }
+
+    log(players[i].name + " next bet: " + baseBets[i] +
+        " unit(s), win streak " + winStreaks[i] + ".");
+
+}
+
+function buildBetSettings() {
+
+    let html = "Betting: ";
+
+    for (let i = 0; i < NUM_PLAYERS; i++) {
+
+        html += `P${i + 1}
+            <select id="strat${i}" onchange="changeStrategy(${i})">
+                <option value="fixed">Fixed</option>
+                <option value="aggressive">Aggressive</option>
+            </select>`;
+
+    }
+
+    document.getElementById("betSettings").innerHTML = html;
+
+}
+
+function changeStrategy(i) {
+
+    strategies[i] = document.getElementById("strat" + i).value;
+
+    // Switching strategy starts from a clean slate.
+    baseBets[i] = 1;
+    winStreaks[i] = 0;
+
+}
+
+// =====================================================
+// GAME PROGRESSION
+// =====================================================
+
+function stepGame() {
+
+    try {
+
+        if (phase === "deal") {
+
+            dealOneCard();
+
+        } else if (phase === "players") {
+
+            playPlayerAction();
+
+        } else if (phase === "dealer") {
+
+            dealerStep();
+
+        } else if (phase === "settlement") {
+
+            settleRound();
+
+        }
+
+        if (phase === "finished") {
+
+            document.getElementById("step").disabled = true;
+
+        }
+
+        updateStats();
+        render();
+
+    } catch (error) {
+
+        console.error(error);
+
+        setStatus(error.message);
+
+    }
+
+}
+
+// =====================================================
+// DISPLAY
+// =====================================================
+
+function renderCard(card, hide = false) {
+
+    if (hide) {
+
+        return `<div class="card hidden">?</div>`;
+
+    }
+
+    let red = ["♥", "♦"].includes(card.suit);
+
+    return `
+        <div class="card ${red ? "red" : ""}">
+            ${card.rank}${card.suit}
+        </div>
+    `;
+
+}
+
+function render() {
+
+    // Dealer
+
+    let dealerHTML = "";
+
+    dealer.cards.forEach((card, index) => {
+
+        let hide = card.hidden;
+
+        dealerHTML += renderCard(card, hide);
+
+    });
+
+    document.getElementById("dealerCards").innerHTML =
+        dealerHTML;
+
+    let dealerTotal = dealer.hidden
+        ? "Hole card hidden"
+        : "Total: " + handValue({cards: dealer.cards});
+
+    document.getElementById("dealerTotal").innerHTML =
+        dealerTotal;
+
+    // Players
+
+    let html = "";
+
+    players.forEach((player, pIndex) => {
+
+        let playerHTML = `
+            <div class="player">
+                <h3>${player.name} <small>(${strategies[pIndex] === "aggressive" ? "Aggressive" : "Fixed"})</small></h3>
+        `;
+
+        player.hands.forEach((hand, hIndex) => {
+
+            let active =
+                phase === "players" &&
+                pIndex === activePlayer &&
+                hIndex === activeHand;
+
+            playerHTML += `
+                <div class="hand ${active ? "active" : ""}">
+                    <b>Hand ${hIndex + 1}</b>
+                    <div class="cards">
+            `;
+
+            hand.cards.forEach(card => {
+
+                playerHTML += renderCard(card);
+
+            });
+
+            playerHTML += `
+                    </div>
+                    Total: ${handValue(hand)}
+                    ${isBust(hand) ? " - BUST" : ""}
+                    ${hand.finished ? " - DONE" : ""}
+                    <br>
+                    Bet: ${hand.bet} unit(s)
+                </div>
+            `;
+
+        });
+
+        playerHTML += `
+            <b>${player.result}</b>
+            </div>
+        `;
+
+        html += playerHTML;
+
+    });
+
+    document.getElementById("players").innerHTML = html;
+
+}
+
+function updateStats() {
+
+    document.getElementById("count").innerText =
+        runningCount;
+
+    document.getElementById("remaining").innerText =
+        deck.length;
+
+    document.getElementById("played").innerText =
+        cardsPlayed;
+
+    // Unseen cards = shoe + dealer's face-down card (not yet counted).
+    let unseen = deck.length + (dealer.hidden ? 1 : 0);
+    let decksLeft = unseen / 52;
+    let trueCount = decksLeft > 0 ? runningCount / decksLeft : 0;
+
+    document.getElementById("decksLeft").innerText =
+        decksLeft.toFixed(1);
+
+    document.getElementById("trueCount").innerText =
+        (trueCount > 0 ? "+" : "") + trueCount.toFixed(1);
+
+}
+
+function setStatus(message) {
+
+    document.getElementById("status").innerText =
+        message;
+
+}
+
+function log(message) {
+
+    let element = document.getElementById("log");
+
+    element.innerHTML += message + "<br>";
+
+    element.scrollTop = element.scrollHeight;
+
+}
+
+// =====================================================
+// AUTO-RUN
+// =====================================================
+
+let running = false;
+let timer = null;
+
+function setRunButtons() {
+
+    let idle = (phase === "idle" || phase === "finished");
+
+    document.getElementById("run").disabled = running;
+    document.getElementById("stop").disabled = !running;
+    document.getElementById("step").disabled = running || idle;
+    document.getElementById("newRound").disabled = running || !idle;
+
+}
+
+function runHand() {
+
+    if (running) return;
+
+    // No round in progress: start one, then run it.
+    if (phase === "idle" || phase === "finished") newRound();
+
+    if (phase === "idle" || phase === "finished") return;
+
+    running = true;
+    setRunButtons();
+    tick();
+
+}
+
+function tick() {
+
+    if (!running) return;
+
+    stepGame();
+
+    if (phase === "finished") {
+
+        stopRun();
+        return;
+
+    }
+
+    setRunButtons();
+
+    let seconds = parseFloat(document.getElementById("delay").value);
+    let ms = Math.max(0, isNaN(seconds) ? 1 : seconds) * 1000;
+
+    timer = setTimeout(tick, ms);
+
+}
+
+function stopRun() {
+
+    running = false;
+    clearTimeout(timer);
+    setRunButtons();
+
+}
+
+// =====================================================
+// STRATEGY CARD
+// =====================================================
+
+// Built by asking basicStrategy() for each hand, so the card always
+// shows exactly what the simulated players do.
+
+function showStrategyCard() {
+
+    const ups = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "A"];
+    const letters = { hit: "H", stand: "S", double: "D", split: "P" };
+
+    const hand = ranks => ({ cards: ranks.map(r => ({ rank: r })) });
+
+    const sections = [];
+
+    // Hard totals: any two non-ace, non-pair cards that make the total.
+    let hard = [];
+
+    for (let t = 8; t <= 17; t++) {
+
+        for (let a = 2; a <= 10; a++) {
+
+            let b = t - a;
+
+            if (b > a && b <= 10) {
+
+                hard.push([t === 8 ? "5-8" : (t === 17 ? "17+" : String(t)),
+                           [String(a), String(b)]]);
+                break;
+
+            }
+
+        }
+
+    }
+
+    sections.push(["Hard totals", hard]);
+
+    let soft = [];
+
+    for (let x = 2; x <= 9; x++) soft.push(["A," + x, ["A", String(x)]]);
+
+    sections.push(["Soft totals", soft]);
+
+    let pairs = [];
+
+    for (let x = 2; x <= 10; x++) pairs.push([x + "," + x, [String(x), String(x)]]);
+
+    pairs.push(["A,A", ["A", "A"]]);
+
+    sections.push(["Pairs", pairs]);
+
+    let html = '<table class="strat"><tr><th class="rowlabel">Dealer:</th>' +
+        ups.map(u => "<th>" + u + "</th>").join("") + "</tr>";
+
+    for (let [title, rows] of sections) {
+
+        html += '<tr class="section"><td colspan="' + (ups.length + 1) + '">' +
+                title + "</td></tr>";
+
+        for (let [label, ranks] of rows) {
+
+            html += '<tr><th class="rowlabel">' + label + "</th>";
+
+            for (let u of ups) {
+
+                let letter = letters[basicStrategy(hand(ranks), { rank: u }, true)];
+
+                html += '<td class="a-' + letter + '">' + letter + "</td>";
+
+            }
+
+            html += "</tr>";
+
+        }
+
+    }
+
+    html += "</table>";
+
+    document.getElementById("strategyTable").innerHTML = html;
+
+    document.getElementById("strategyNote").innerText =
+        numDecks + " deck" + (numDecks > 1 ? "s" : "") +
+        " · dealer stands on soft 17 · double after split allowed";
+
+    document.getElementById("strategyModal").classList.add("open");
+
+}
+
+function hideStrategyCard() {
+
+    document.getElementById("strategyModal").classList.remove("open");
+
+}
+
+document.addEventListener("keydown", e => {
+
+    if (e.key === "Escape") hideStrategyCard();
+
+});
+
+// =====================================================
+// SETTINGS
+// =====================================================
+
+function setLocked(locked) {
+    document.getElementById("deckSelect").disabled = locked;
+    document.getElementById("penSelect").disabled = locked;
+
+    for (let i = 0; i < NUM_PLAYERS; i++) {
+        document.getElementById("strat" + i).disabled = locked;
+    }
+}
+
+function changeDecks() {
+    numDecks = parseInt(document.getElementById("deckSelect").value);
+    reshuffle();
+}
+
+function changePen() {
+    penetration = parseFloat(document.getElementById("penSelect").value);
+}
+
+// =====================================================
+// STARTUP
+// =====================================================
+
+buildBetSettings();
+
+reshuffle();
+
+initializePlayers();
+
+render();
+
+updateStats();
+
+</script>
+
+</body>
+</html>
